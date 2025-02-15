@@ -1,0 +1,1269 @@
+
+<!DOCTYPE html>
+<html>
+	<head>
+		<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+		<title>ctrl: Go Coverage Report</title>
+		<style>
+			body {
+				background: black;
+				color: rgb(80, 80, 80);
+			}
+			body, pre, #legend span {
+				font-family: Menlo, monospace;
+				font-weight: bold;
+			}
+			#topbar {
+				background: black;
+				position: fixed;
+				top: 0; left: 0; right: 0;
+				height: 42px;
+				border-bottom: 1px solid rgb(80, 80, 80);
+			}
+			#content {
+				margin-top: 50px;
+			}
+			#nav, #legend {
+				float: left;
+				margin-left: 10px;
+			}
+			#legend {
+				margin-top: 12px;
+			}
+			#nav {
+				margin-top: 10px;
+			}
+			#legend span {
+				margin: 0 5px;
+			}
+			.cov0 { color: rgb(192, 0, 0) }
+.cov1 { color: rgb(128, 128, 128) }
+.cov2 { color: rgb(116, 140, 131) }
+.cov3 { color: rgb(104, 152, 134) }
+.cov4 { color: rgb(92, 164, 137) }
+.cov5 { color: rgb(80, 176, 140) }
+.cov6 { color: rgb(68, 188, 143) }
+.cov7 { color: rgb(56, 200, 146) }
+.cov8 { color: rgb(44, 212, 149) }
+.cov9 { color: rgb(32, 224, 152) }
+.cov10 { color: rgb(20, 236, 155) }
+
+		</style>
+	</head>
+	<body>
+		<div id="topbar">
+			<div id="nav">
+				<select id="files">
+				
+				<option value="file0">github.com/JMURv/avito/internal/ctrl/ctrl.go (100.0%)</option>
+				
+				<option value="file1">github.com/JMURv/avito/internal/hdl/grpc/grpc.go (35.7%)</option>
+				
+				<option value="file2">github.com/JMURv/avito/internal/hdl/grpc/routes.go (100.0%)</option>
+				
+				<option value="file3">github.com/JMURv/avito/internal/hdl/http/http.go (3.6%)</option>
+				
+				<option value="file4">github.com/JMURv/avito/internal/hdl/http/routes.go (95.3%)</option>
+				
+				<option value="file5">github.com/JMURv/avito/internal/repo/db/db.go (77.1%)</option>
+				
+				<option value="file6">github.com/JMURv/avito/internal/repo/db/utils.go (0.0%)</option>
+				
+				</select>
+			</div>
+			<div id="legend">
+				<span>not tracked</span>
+			
+				<span class="cov0">not covered</span>
+				<span class="cov8">covered</span>
+			
+			</div>
+		</div>
+		<div id="content">
+		
+		<pre class="file" id="file0" style="display: none">package ctrl
+
+import (
+        "context"
+        "errors"
+        "github.com/JMURv/avito/internal/auth"
+        "github.com/JMURv/avito/internal/dto"
+        "github.com/JMURv/avito/internal/model"
+        "github.com/JMURv/avito/internal/repo"
+        "github.com/google/uuid"
+        ot "github.com/opentracing/opentracing-go"
+        "go.uber.org/zap"
+)
+
+type AppRepo interface {
+        GetUserByUsername(ctx context.Context, name string) (*model.User, error)
+        CreateUser(ctx context.Context, username, pswd string) (uuid.UUID, error)
+        GetInfo(ctx context.Context, uid uuid.UUID, page, size int) (*dto.InfoResponse, error)
+        SendCoin(ctx context.Context, uid uuid.UUID, req *dto.SendCoinRequest) error
+        BuyItem(ctx context.Context, uid uuid.UUID, item string) error
+}
+
+type AppCtrl interface {
+        AuthUser(ctx context.Context, req *model.User) (*dto.TokenResponse, error)
+        GetInfo(ctx context.Context, uid uuid.UUID, page, size int) (*dto.InfoResponse, error)
+        SendCoin(ctx context.Context, uid uuid.UUID, req *dto.SendCoinRequest) error
+        BuyItem(ctx context.Context, uid uuid.UUID, item string) error
+}
+
+type Controller struct {
+        repo AppRepo
+        auth auth.AuthService
+}
+
+func New(auth auth.AuthService, repo AppRepo) *Controller <span class="cov8" title="1">{
+        return &amp;Controller{
+                auth: auth,
+                repo: repo,
+        }
+}</span>
+
+func (c *Controller) AuthUser(ctx context.Context, req *model.User) (*dto.TokenResponse, error) <span class="cov8" title="1">{
+        const op = "store.AuthUser.ctrl"
+        span, ctx := ot.StartSpanFromContext(ctx, op)
+        defer span.Finish()
+
+        res, err := c.repo.GetUserByUsername(ctx, req.Username)
+        if err != nil &amp;&amp; errors.Is(err, repo.ErrNotFound) </span><span class="cov8" title="1">{
+                zap.L().Info(
+                        "user not found, creating...",
+                        zap.String("username", req.Username),
+                )
+
+                hash, err := c.auth.HashPassword(req.Password)
+                if err != nil </span><span class="cov8" title="1">{
+                        return nil, err
+                }</span>
+
+                <span class="cov8" title="1">uid, err := c.repo.CreateUser(ctx, req.Username, hash)
+                if err != nil </span><span class="cov8" title="1">{
+                        return nil, err
+                }</span>
+
+                <span class="cov8" title="1">token, err := c.auth.NewToken(uid)
+                if err != nil </span><span class="cov8" title="1">{
+                        return nil, err
+                }</span>
+                <span class="cov8" title="1">return &amp;dto.TokenResponse{Token: token}, nil</span>
+        } else<span class="cov8" title="1"> if err != nil </span><span class="cov8" title="1">{
+                return nil, err
+        }</span>
+
+        <span class="cov8" title="1">if err = c.auth.ComparePasswords([]byte(res.Password), []byte(req.Password)); err != nil </span><span class="cov8" title="1">{
+                return nil, err
+        }</span>
+
+        <span class="cov8" title="1">token, err := c.auth.NewToken(res.ID)
+        if err != nil </span><span class="cov8" title="1">{
+                return nil, err
+        }</span>
+        <span class="cov8" title="1">return &amp;dto.TokenResponse{Token: token}, nil</span>
+}
+
+func (c *Controller) GetInfo(ctx context.Context, uid uuid.UUID, page, size int) (*dto.InfoResponse, error) <span class="cov8" title="1">{
+        const op = "store.GetInfo.ctrl"
+        span, ctx := ot.StartSpanFromContext(ctx, op)
+        defer span.Finish()
+
+        res, err := c.repo.GetInfo(ctx, uid, page, size)
+        if err != nil &amp;&amp; errors.Is(err, repo.ErrNotFound) </span><span class="cov8" title="1">{
+                return nil, ErrNotFound
+        }</span> else<span class="cov8" title="1"> if err != nil </span><span class="cov8" title="1">{
+                return nil, err
+        }</span>
+
+        <span class="cov8" title="1">return res, nil</span>
+}
+
+func (c *Controller) SendCoin(ctx context.Context, uid uuid.UUID, req *dto.SendCoinRequest) error <span class="cov8" title="1">{
+        const op = "store.SendCoin.ctrl"
+        span, ctx := ot.StartSpanFromContext(ctx, op)
+        defer span.Finish()
+
+        err := c.repo.SendCoin(ctx, uid, req)
+        if err != nil &amp;&amp; errors.Is(err, repo.ErrNotFound) </span><span class="cov8" title="1">{
+                return ErrNotFound
+        }</span> else<span class="cov8" title="1"> if err != nil </span><span class="cov8" title="1">{
+                return err
+        }</span>
+
+        <span class="cov8" title="1">return nil</span>
+}
+
+func (c *Controller) BuyItem(ctx context.Context, uid uuid.UUID, item string) error <span class="cov8" title="1">{
+        const op = "store.BuyItem.ctrl"
+        span, ctx := ot.StartSpanFromContext(ctx, op)
+        defer span.Finish()
+
+        err := c.repo.BuyItem(ctx, uid, item)
+        if err != nil &amp;&amp; errors.Is(err, repo.ErrNotFound) </span><span class="cov8" title="1">{
+                return ErrNotFound
+        }</span> else<span class="cov8" title="1"> if err != nil </span><span class="cov8" title="1">{
+                return err
+        }</span>
+
+        <span class="cov8" title="1">return nil</span>
+}
+</pre>
+		
+		<pre class="file" id="file1" style="display: none">package grpc
+
+import (
+        "errors"
+        "fmt"
+        "github.com/JMURv/avito/api/grpc/gen"
+        "github.com/JMURv/avito/internal/auth"
+        "github.com/JMURv/avito/internal/ctrl"
+        "github.com/JMURv/avito/internal/hdl/grpc/interceptors"
+        metrics "github.com/JMURv/avito/internal/observability/metrics/prometheus"
+        pm "github.com/grpc-ecosystem/go-grpc-middleware/providers/prometheus"
+        "go.uber.org/zap"
+        "google.golang.org/grpc"
+        "google.golang.org/grpc/health"
+        "google.golang.org/grpc/health/grpc_health_v1"
+        "google.golang.org/grpc/reflection"
+        "net"
+)
+
+type Handler struct {
+        gen.StoreServer
+        srv  *grpc.Server
+        hsrv *health.Server
+        ctrl ctrl.AppCtrl
+}
+
+func New(au auth.AuthService, name string, ctrl ctrl.AppCtrl) *Handler <span class="cov8" title="1">{
+        srv := grpc.NewServer(
+                grpc.ChainUnaryInterceptor(
+                        interceptors.AuthUnaryInterceptor(au),
+                        metrics.SrvMetrics.UnaryServerInterceptor(
+                                pm.WithExemplarFromContext(metrics.Exemplar),
+                        ),
+                ),
+                grpc.ChainStreamInterceptor(
+                        metrics.SrvMetrics.StreamServerInterceptor(
+                                pm.WithExemplarFromContext(metrics.Exemplar),
+                        ),
+                ),
+        )
+
+        reflection.Register(srv)
+
+        hsrv := health.NewServer()
+        hsrv.SetServingStatus(name, grpc_health_v1.HealthCheckResponse_SERVING)
+        return &amp;Handler{
+                ctrl: ctrl,
+                srv:  srv,
+                hsrv: hsrv,
+        }
+}</span>
+
+func (h *Handler) Start(port int) <span class="cov0" title="0">{
+        gen.RegisterStoreServer(h.srv, h)
+        grpc_health_v1.RegisterHealthServer(h.srv, h.hsrv)
+
+        lis, err := net.Listen("tcp", fmt.Sprintf(":%v", port))
+        if err != nil </span><span class="cov0" title="0">{
+                zap.L().Fatal("failed to listen", zap.Error(err))
+        }</span>
+
+        <span class="cov0" title="0">if err = h.srv.Serve(lis); err != nil &amp;&amp; !errors.Is(err, grpc.ErrServerStopped) </span><span class="cov0" title="0">{
+                zap.L().Fatal("failed to serve", zap.Error(err))
+        }</span>
+}
+
+func (h *Handler) Close() error <span class="cov0" title="0">{
+        h.srv.GracefulStop()
+        return nil
+}</span>
+</pre>
+		
+		<pre class="file" id="file2" style="display: none">package grpc
+
+import (
+        "context"
+        "errors"
+        "github.com/JMURv/avito/api/grpc/gen"
+        "github.com/JMURv/avito/internal/auth"
+        "github.com/JMURv/avito/internal/config"
+        "github.com/JMURv/avito/internal/ctrl"
+        "github.com/JMURv/avito/internal/dto"
+        mappers "github.com/JMURv/avito/internal/dto/mapper"
+        "github.com/JMURv/avito/internal/hdl"
+        "github.com/JMURv/avito/internal/hdl/validation"
+        "github.com/JMURv/avito/internal/model"
+        metrics "github.com/JMURv/avito/internal/observability/metrics/prometheus"
+        "github.com/google/uuid"
+        "github.com/opentracing/opentracing-go"
+        "go.uber.org/zap"
+        "google.golang.org/grpc/codes"
+        "google.golang.org/grpc/status"
+        "time"
+)
+
+func (h *Handler) Auth(ctx context.Context, req *gen.AuthReq) (*gen.TokenRes, error) <span class="cov8" title="1">{
+        s, c := time.Now(), codes.OK
+        const op = "store.auth.hdl"
+        span := opentracing.GlobalTracer().StartSpan(op)
+        ctx = opentracing.ContextWithSpan(ctx, span)
+        defer func() </span><span class="cov8" title="1">{
+                span.Finish()
+                metrics.ObserveRequest(time.Since(s), int(c), op)
+        }</span>()
+
+        <span class="cov8" title="1">if req == nil || req.Username == "" || req.Password == "" </span><span class="cov8" title="1">{
+                c = codes.InvalidArgument
+                zap.L().Debug("failed to decode request", zap.String("op", op))
+                return nil, status.Errorf(c, hdl.ErrDecodeRequest.Error())
+        }</span>
+
+        <span class="cov8" title="1">usr := &amp;model.User{
+                Username: req.Username,
+                Password: req.Password,
+        }
+
+        if err := validation.AuthReq(usr); err != nil </span><span class="cov8" title="1">{
+                c = codes.InvalidArgument
+                zap.L().Debug(
+                        "failed to validate auth request",
+                        zap.String("op", op), zap.Error(err),
+                )
+                return nil, status.Error(c, err.Error())
+        }</span>
+
+        <span class="cov8" title="1">res, err := h.ctrl.AuthUser(ctx, usr)
+        if err != nil &amp;&amp; errors.Is(err, auth.ErrInvalidCredentials) </span><span class="cov8" title="1">{
+                c = codes.Unauthenticated
+                return nil, status.Error(c, err.Error())
+        }</span> else<span class="cov8" title="1"> if err != nil </span><span class="cov8" title="1">{
+                c = codes.Internal
+                zap.L().Debug(
+                        hdl.ErrInternal.Error(),
+                        zap.String("op", op), zap.Error(err),
+                )
+                return nil, status.Error(c, hdl.ErrInternal.Error())
+        }</span>
+
+        <span class="cov8" title="1">return &amp;gen.TokenRes{
+                Token: res.Token,
+        }, nil</span>
+}
+
+func (h *Handler) GetInfo(ctx context.Context, req *gen.PageAndSize) (*gen.InfoResponse, error) <span class="cov8" title="1">{
+        s, c := time.Now(), codes.OK
+        const op = "store.GetInfo.hdl"
+        span := opentracing.GlobalTracer().StartSpan(op)
+        ctx = opentracing.ContextWithSpan(ctx, span)
+        defer func() </span><span class="cov8" title="1">{
+                span.Finish()
+                metrics.ObserveRequest(time.Since(s), int(c), op)
+        }</span>()
+
+        <span class="cov8" title="1">if req == nil </span><span class="cov8" title="1">{
+                c = codes.InvalidArgument
+                zap.L().Debug("failed to decode request", zap.String("op", op))
+                return nil, status.Errorf(c, hdl.ErrDecodeRequest.Error())
+        }</span>
+
+        <span class="cov8" title="1">uidStr, ok := ctx.Value("uid").(string)
+        if !ok </span><span class="cov8" title="1">{
+                c = codes.InvalidArgument
+                zap.L().Error(
+                        hdl.ErrFailedToGetUUID.Error(),
+                        zap.String("op", op), zap.Any("uid", ctx.Value("uid")),
+                )
+                return nil, status.Error(c, hdl.ErrDecodeRequest.Error())
+        }</span>
+
+        <span class="cov8" title="1">uid, err := uuid.Parse(uidStr)
+        if err != nil </span><span class="cov8" title="1">{
+                c = codes.InvalidArgument
+                zap.L().Error(
+                        hdl.ErrFailedToParseUUID.Error(),
+                        zap.String("op", op), zap.String("uid", uidStr),
+                )
+                return nil, status.Error(c, hdl.ErrDecodeRequest.Error())
+        }</span>
+
+        <span class="cov8" title="1">if req.Page &lt;= 0 </span><span class="cov8" title="1">{
+                req.Page = config.DefaultPage
+        }</span>
+
+        <span class="cov8" title="1">if req.Size &lt;= 0 </span><span class="cov8" title="1">{
+                req.Size = config.DefaultSize
+        }</span>
+
+        <span class="cov8" title="1">res, err := h.ctrl.GetInfo(ctx, uid, int(req.Page), int(req.Size))
+        if err != nil </span><span class="cov8" title="1">{
+                c = codes.Internal
+                zap.L().Debug(
+                        hdl.ErrInternal.Error(),
+                        zap.String("op", op), zap.Error(err),
+                )
+                return nil, status.Error(c, hdl.ErrInternal.Error())
+        }</span>
+
+        <span class="cov8" title="1">return mappers.InfoToProto(res), nil</span>
+}
+
+func (h *Handler) SendCoin(ctx context.Context, req *gen.SendCoinRequest) (*gen.Empty, error) <span class="cov8" title="1">{
+        s, c := time.Now(), codes.OK
+        const op = "store.SendCoin.hdl"
+        span := opentracing.GlobalTracer().StartSpan(op)
+        ctx = opentracing.ContextWithSpan(ctx, span)
+        defer func() </span><span class="cov8" title="1">{
+                span.Finish()
+                metrics.ObserveRequest(time.Since(s), int(c), op)
+        }</span>()
+
+        <span class="cov8" title="1">if req == nil || req.ToUser == "" || req.Amount == 0 </span><span class="cov8" title="1">{
+                c = codes.InvalidArgument
+                zap.L().Debug("failed to decode request", zap.String("op", op))
+                return nil, status.Errorf(c, hdl.ErrDecodeRequest.Error())
+        }</span>
+
+        <span class="cov8" title="1">uidStr, ok := ctx.Value("uid").(string)
+        if !ok </span><span class="cov8" title="1">{
+                c = codes.InvalidArgument
+                zap.L().Error(
+                        hdl.ErrFailedToGetUUID.Error(),
+                        zap.String("op", op), zap.Any("uid", ctx.Value("uid")),
+                )
+                return nil, status.Error(c, hdl.ErrDecodeRequest.Error())
+        }</span>
+
+        <span class="cov8" title="1">uid, err := uuid.Parse(uidStr)
+        if err != nil </span><span class="cov8" title="1">{
+                c = codes.InvalidArgument
+                zap.L().Error(
+                        hdl.ErrFailedToParseUUID.Error(),
+                        zap.String("op", op), zap.String("uid", uidStr),
+                )
+                return nil, status.Error(c, hdl.ErrDecodeRequest.Error())
+        }</span>
+
+        <span class="cov8" title="1">err = h.ctrl.SendCoin(
+                ctx, uid, &amp;dto.SendCoinRequest{
+                        ToUser: req.ToUser,
+                        Amount: int(req.Amount),
+                },
+        )
+        if err != nil &amp;&amp; errors.Is(err, ctrl.ErrNotFound) </span><span class="cov8" title="1">{
+                c = codes.NotFound
+                return nil, status.Error(c, err.Error())
+        }</span> else<span class="cov8" title="1"> if err != nil </span><span class="cov8" title="1">{
+                c = codes.Internal
+                zap.L().Debug(
+                        hdl.ErrInternal.Error(),
+                        zap.String("op", op), zap.Error(err),
+                )
+                return nil, status.Error(c, hdl.ErrInternal.Error())
+        }</span>
+
+        <span class="cov8" title="1">return &amp;gen.Empty{}, nil</span>
+}
+
+func (h *Handler) BuyItem(ctx context.Context, req *gen.BuyItemRequest) (*gen.Empty, error) <span class="cov8" title="1">{
+        s, c := time.Now(), codes.OK
+        const op = "store.BuyItem.hdl"
+        span := opentracing.GlobalTracer().StartSpan(op)
+        ctx = opentracing.ContextWithSpan(ctx, span)
+        defer func() </span><span class="cov8" title="1">{
+                span.Finish()
+                metrics.ObserveRequest(time.Since(s), int(c), op)
+        }</span>()
+
+        <span class="cov8" title="1">if req == nil || req.Type == "" </span><span class="cov8" title="1">{
+                c = codes.InvalidArgument
+                zap.L().Debug("failed to decode request", zap.String("op", op))
+                return nil, status.Errorf(c, hdl.ErrDecodeRequest.Error())
+        }</span>
+
+        <span class="cov8" title="1">uidStr, ok := ctx.Value("uid").(string)
+        if !ok </span><span class="cov8" title="1">{
+                c = codes.InvalidArgument
+                zap.L().Error(
+                        hdl.ErrFailedToGetUUID.Error(),
+                        zap.String("op", op), zap.Any("uid", ctx.Value("uid")),
+                )
+                return nil, status.Error(c, hdl.ErrDecodeRequest.Error())
+        }</span>
+
+        <span class="cov8" title="1">uid, err := uuid.Parse(uidStr)
+        if err != nil </span><span class="cov8" title="1">{
+                c = codes.InvalidArgument
+                zap.L().Error(
+                        hdl.ErrFailedToParseUUID.Error(),
+                        zap.String("op", op), zap.String("uid", uidStr),
+                )
+                return nil, status.Error(c, hdl.ErrDecodeRequest.Error())
+        }</span>
+
+        <span class="cov8" title="1">err = h.ctrl.BuyItem(ctx, uid, req.Type)
+        if err != nil &amp;&amp; errors.Is(err, ctrl.ErrNotFound) </span><span class="cov8" title="1">{
+                c = codes.NotFound
+                return nil, status.Error(c, err.Error())
+        }</span> else<span class="cov8" title="1"> if err != nil </span><span class="cov8" title="1">{
+                c = codes.Internal
+                zap.L().Debug(
+                        hdl.ErrInternal.Error(),
+                        zap.String("op", op), zap.Error(err),
+                )
+                return nil, status.Error(c, hdl.ErrInternal.Error())
+        }</span>
+
+        <span class="cov8" title="1">return &amp;gen.Empty{}, nil</span>
+}
+</pre>
+		
+		<pre class="file" id="file3" style="display: none">package http
+
+import (
+        "context"
+        "errors"
+        "fmt"
+        "github.com/JMURv/avito/internal/auth"
+        "github.com/JMURv/avito/internal/ctrl"
+        mid "github.com/JMURv/avito/internal/hdl/http/middleware"
+        "github.com/JMURv/avito/internal/hdl/http/utils"
+        "go.uber.org/zap"
+        "log"
+        "net/http"
+        "reflect"
+        "strings"
+        "time"
+)
+
+type Handler struct {
+        srv  *http.Server
+        ctrl ctrl.AppCtrl
+        au   auth.AuthService
+}
+
+func New(auth auth.AuthService, ctrl ctrl.AppCtrl) *Handler <span class="cov8" title="1">{
+        return &amp;Handler{
+                au:   auth,
+                ctrl: ctrl,
+        }
+}</span>
+
+func (h *Handler) Start(port int) <span class="cov0" title="0">{
+        mux := http.NewServeMux()
+
+        RegisterStoreRoutes(mux, h)
+        mux.HandleFunc(
+                "/health", func(w http.ResponseWriter, r *http.Request) </span><span class="cov0" title="0">{
+                        utils.SuccessResponse(w, http.StatusOK, "OK")
+                }</span>,
+        )
+
+        <span class="cov0" title="0">handler := mid.LoggingMiddleware(mux)
+        handler = mid.RecoverPanic(handler)
+        h.srv = &amp;http.Server{
+                Handler:      handler,
+                Addr:         fmt.Sprintf(":%v", port),
+                WriteTimeout: 15 * time.Second,
+                ReadTimeout:  15 * time.Second,
+                IdleTimeout:  60 * time.Second,
+        }
+
+        err := h.srv.ListenAndServe()
+        if err != nil &amp;&amp; err != http.ErrServerClosed </span><span class="cov0" title="0">{
+                zap.L().Debug("Server error", zap.Error(err))
+        }</span>
+}
+
+func (h *Handler) Close(ctx context.Context) error <span class="cov0" title="0">{
+        return h.srv.Shutdown(ctx)
+}</span>
+
+var ErrAuthHeaderIsMissing = errors.New("authorization header is missing")
+var ErrInvalidTokenFormat = errors.New("invalid token format")
+
+func (h *Handler) authMiddleware(next http.Handler) http.Handler <span class="cov0" title="0">{
+        return http.HandlerFunc(
+                func(w http.ResponseWriter, r *http.Request) </span><span class="cov0" title="0">{
+                        authHeader := r.Header.Get("Authorization")
+                        if authHeader == "" </span><span class="cov0" title="0">{
+                                utils.ErrResponse(w, http.StatusUnauthorized, ErrAuthHeaderIsMissing)
+                                return
+                        }</span>
+
+                        <span class="cov0" title="0">tokenStr := strings.TrimPrefix(authHeader, "Bearer ")
+                        if tokenStr == authHeader </span><span class="cov0" title="0">{
+                                utils.ErrResponse(w, http.StatusUnauthorized, ErrInvalidTokenFormat)
+                                return
+                        }</span>
+
+                        <span class="cov0" title="0">claims, err := h.au.VerifyToken(tokenStr)
+                        if err != nil </span><span class="cov0" title="0">{
+                                log.Println(err, reflect.TypeOf(err))
+                                utils.ErrResponse(w, http.StatusUnauthorized, err)
+                                return
+                        }</span>
+
+                        <span class="cov0" title="0">ctx := context.WithValue(r.Context(), "uid", claims["uid"])
+                        next.ServeHTTP(w, r.WithContext(ctx))</span>
+                },
+        )
+}
+</pre>
+		
+		<pre class="file" id="file4" style="display: none">package http
+
+import (
+        "encoding/json"
+        "errors"
+        "github.com/JMURv/avito/internal/auth"
+        "github.com/JMURv/avito/internal/config"
+        "github.com/JMURv/avito/internal/ctrl"
+        "github.com/JMURv/avito/internal/dto"
+        "github.com/JMURv/avito/internal/hdl"
+        "github.com/JMURv/avito/internal/hdl/http/middleware"
+        "github.com/JMURv/avito/internal/hdl/http/utils"
+        "github.com/JMURv/avito/internal/hdl/validation"
+        "github.com/JMURv/avito/internal/model"
+        metrics "github.com/JMURv/avito/internal/observability/metrics/prometheus"
+        "github.com/google/uuid"
+        ot "github.com/opentracing/opentracing-go"
+        "go.uber.org/zap"
+        "net/http"
+        "strconv"
+        "strings"
+        "time"
+)
+
+func RegisterStoreRoutes(mux *http.ServeMux, h *Handler) <span class="cov0" title="0">{
+        mux.HandleFunc("/api/auth", h.auth)
+        mux.HandleFunc("/api/info", middleware.ApplyMiddleware(h.getInfo, h.authMiddleware))
+        mux.HandleFunc("/api/sendCoin", middleware.ApplyMiddleware(h.sendCoin, h.authMiddleware))
+        mux.HandleFunc("/api/buy/", middleware.ApplyMiddleware(h.buyItem, h.authMiddleware))
+}</span>
+
+func (h *Handler) auth(w http.ResponseWriter, r *http.Request) <span class="cov8" title="1">{
+        const op = "store.auth.hdl"
+        s, c := time.Now(), http.StatusOK
+        span, ctx := ot.StartSpanFromContext(r.Context(), op)
+        defer func() </span><span class="cov8" title="1">{
+                span.Finish()
+                metrics.ObserveRequest(time.Since(s), c, op)
+        }</span>()
+
+        <span class="cov8" title="1">if r.Method != http.MethodPost </span><span class="cov8" title="1">{
+                c = http.StatusMethodNotAllowed
+                utils.ErrResponse(w, c, ErrMethodNotAllowed)
+                return
+        }</span>
+
+        <span class="cov8" title="1">req := &amp;model.User{}
+        if err := json.NewDecoder(r.Body).Decode(req); err != nil </span><span class="cov8" title="1">{
+                c = http.StatusBadRequest
+                zap.L().Debug(
+                        "failed to decode request",
+                        zap.String("op", op), zap.Error(err),
+                )
+                utils.ErrResponse(w, c, hdl.ErrDecodeRequest)
+                return
+        }</span>
+
+        <span class="cov8" title="1">if err := validation.AuthReq(req); err != nil </span><span class="cov8" title="1">{
+                c = http.StatusBadRequest
+                zap.L().Debug(
+                        "failed to validate auth request",
+                        zap.String("op", op), zap.Error(err),
+                )
+                utils.ErrResponse(w, c, err)
+                return
+        }</span>
+
+        <span class="cov8" title="1">token, err := h.ctrl.AuthUser(ctx, req)
+        if err != nil &amp;&amp; errors.Is(err, auth.ErrInvalidCredentials) </span><span class="cov8" title="1">{
+                c = http.StatusUnauthorized
+                utils.ErrResponse(w, c, err)
+                return
+        }</span> else<span class="cov8" title="1"> if err != nil </span><span class="cov8" title="1">{
+                c = http.StatusInternalServerError
+                zap.L().Debug(
+                        hdl.ErrInternal.Error(),
+                        zap.String("op", op), zap.Error(err),
+                )
+                utils.ErrResponse(w, c, hdl.ErrInternal)
+                return
+        }</span>
+
+        <span class="cov8" title="1">utils.SuccessResponse(w, c, token)</span>
+}
+
+func (h *Handler) getInfo(w http.ResponseWriter, r *http.Request) <span class="cov8" title="1">{
+        const op = "store.getInfo.hdl"
+        s, c := time.Now(), http.StatusOK
+        span, ctx := ot.StartSpanFromContext(r.Context(), op)
+        defer func() </span><span class="cov8" title="1">{
+                span.Finish()
+                metrics.ObserveRequest(time.Since(s), c, op)
+        }</span>()
+
+        <span class="cov8" title="1">if r.Method != http.MethodGet </span><span class="cov8" title="1">{
+                c = http.StatusMethodNotAllowed
+                utils.ErrResponse(w, c, ErrMethodNotAllowed)
+                return
+        }</span>
+
+        <span class="cov8" title="1">uidStr, ok := r.Context().Value("uid").(string)
+        if !ok </span><span class="cov8" title="1">{
+                c = http.StatusBadRequest
+                zap.L().Error(
+                        hdl.ErrFailedToGetUUID.Error(),
+                        zap.String("op", op), zap.Any("uid", r.Context().Value("uid")),
+                )
+                utils.ErrResponse(w, c, hdl.ErrDecodeRequest)
+                return
+        }</span>
+
+        <span class="cov8" title="1">uid, err := uuid.Parse(uidStr)
+        if err != nil </span><span class="cov8" title="1">{
+                c = http.StatusBadRequest
+                zap.L().Error(
+                        hdl.ErrFailedToParseUUID.Error(),
+                        zap.String("op", op), zap.String("uid", uidStr),
+                )
+                utils.ErrResponse(w, c, hdl.ErrDecodeRequest)
+                return
+        }</span>
+
+        <span class="cov8" title="1">page, err := strconv.ParseInt(r.URL.Query().Get("page"), 10, 64)
+        if err != nil </span><span class="cov8" title="1">{
+                page = config.DefaultPage
+        }</span>
+
+        <span class="cov8" title="1">size, err := strconv.ParseInt(r.URL.Query().Get("size"), 10, 64)
+        if err != nil </span><span class="cov8" title="1">{
+                size = config.DefaultSize
+        }</span>
+
+        <span class="cov8" title="1">res, err := h.ctrl.GetInfo(ctx, uid, int(page), int(size))
+        if err != nil &amp;&amp; errors.Is(err, ctrl.ErrNotFound) </span><span class="cov0" title="0">{
+                c = http.StatusNotFound
+                utils.ErrResponse(w, c, err)
+                return
+        }</span> else<span class="cov8" title="1"> if err != nil </span><span class="cov8" title="1">{
+                c = http.StatusInternalServerError
+                zap.L().Debug(
+                        hdl.ErrInternal.Error(),
+                        zap.String("op", op), zap.Error(err),
+                )
+                utils.ErrResponse(w, c, hdl.ErrInternal)
+                return
+        }</span>
+
+        <span class="cov8" title="1">utils.SuccessResponse(w, c, res)</span>
+}
+
+func (h *Handler) sendCoin(w http.ResponseWriter, r *http.Request) <span class="cov8" title="1">{
+        const op = "store.sendCoin.hdl"
+        s, c := time.Now(), http.StatusOK
+        span, ctx := ot.StartSpanFromContext(r.Context(), op)
+        defer func() </span><span class="cov8" title="1">{
+                span.Finish()
+                metrics.ObserveRequest(time.Since(s), c, op)
+        }</span>()
+
+        <span class="cov8" title="1">if r.Method != http.MethodPost </span><span class="cov8" title="1">{
+                c = http.StatusMethodNotAllowed
+                utils.ErrResponse(w, c, ErrMethodNotAllowed)
+                return
+        }</span>
+
+        <span class="cov8" title="1">uidStr, ok := r.Context().Value("uid").(string)
+        if !ok </span><span class="cov8" title="1">{
+                c = http.StatusBadRequest
+                zap.L().Error(
+                        hdl.ErrFailedToGetUUID.Error(),
+                        zap.String("op", op), zap.Any("uid", r.Context().Value("uid")),
+                )
+                utils.ErrResponse(w, c, hdl.ErrDecodeRequest)
+                return
+        }</span>
+
+        <span class="cov8" title="1">uid, err := uuid.Parse(uidStr)
+        if err != nil </span><span class="cov8" title="1">{
+                c = http.StatusBadRequest
+                zap.L().Error(
+                        hdl.ErrFailedToParseUUID.Error(),
+                        zap.String("op", op), zap.String("uid", uidStr),
+                )
+                utils.ErrResponse(w, c, hdl.ErrDecodeRequest)
+                return
+        }</span>
+
+        <span class="cov8" title="1">req := &amp;dto.SendCoinRequest{}
+        if err = json.NewDecoder(r.Body).Decode(req); err != nil </span><span class="cov8" title="1">{
+                c = http.StatusBadRequest
+                zap.L().Debug(
+                        "failed to decode request",
+                        zap.String("op", op), zap.Error(err),
+                )
+                utils.ErrResponse(w, c, hdl.ErrDecodeRequest)
+                return
+        }</span>
+
+        <span class="cov8" title="1">if err = validation.SendCoinReq(req); err != nil </span><span class="cov8" title="1">{
+                c = http.StatusBadRequest
+                zap.L().Debug(
+                        "failed to validate request",
+                        zap.String("op", op), zap.Error(err),
+                )
+                utils.ErrResponse(w, c, err)
+                return
+        }</span>
+
+        <span class="cov8" title="1">err = h.ctrl.SendCoin(ctx, uid, req)
+        if err != nil </span><span class="cov8" title="1">{
+                c = http.StatusInternalServerError
+                zap.L().Debug(
+                        hdl.ErrInternal.Error(),
+                        zap.String("op", op), zap.Error(err),
+                )
+                utils.ErrResponse(w, c, hdl.ErrInternal)
+                return
+        }</span>
+
+        <span class="cov8" title="1">utils.StatusResponse(w, c)</span>
+}
+
+func (h *Handler) buyItem(w http.ResponseWriter, r *http.Request) <span class="cov8" title="1">{
+        const op = "store.buyItem.hdl"
+        s, c := time.Now(), http.StatusOK
+        span, ctx := ot.StartSpanFromContext(r.Context(), op)
+        defer func() </span><span class="cov8" title="1">{
+                span.Finish()
+                metrics.ObserveRequest(time.Since(s), c, op)
+        }</span>()
+
+        <span class="cov8" title="1">if r.Method != http.MethodGet </span><span class="cov8" title="1">{
+                c = http.StatusMethodNotAllowed
+                utils.ErrResponse(w, c, ErrMethodNotAllowed)
+                return
+        }</span>
+
+        <span class="cov8" title="1">uidStr, ok := r.Context().Value("uid").(string)
+        if !ok </span><span class="cov8" title="1">{
+                c = http.StatusBadRequest
+                zap.L().Error(
+                        hdl.ErrFailedToGetUUID.Error(),
+                        zap.String("op", op), zap.Any("uid", r.Context().Value("uid")),
+                )
+                utils.ErrResponse(w, c, hdl.ErrDecodeRequest)
+                return
+        }</span>
+
+        <span class="cov8" title="1">uid, err := uuid.Parse(uidStr)
+        if err != nil </span><span class="cov8" title="1">{
+                c = http.StatusBadRequest
+                zap.L().Error(
+                        hdl.ErrFailedToParseUUID.Error(),
+                        zap.String("op", op), zap.String("uid", uidStr),
+                )
+                utils.ErrResponse(w, c, hdl.ErrDecodeRequest)
+                return
+        }</span>
+
+        <span class="cov8" title="1">item := strings.TrimPrefix(r.URL.Path, "/api/buy/")
+        if item == "" </span><span class="cov8" title="1">{
+                c = http.StatusBadRequest
+                zap.L().Debug(
+                        "failed to parse url param",
+                        zap.String("op", op), zap.String("path", r.URL.Path),
+                )
+                utils.ErrResponse(w, c, ErrItemIsRequired)
+                return
+        }</span>
+
+        <span class="cov8" title="1">err = h.ctrl.BuyItem(ctx, uid, item)
+        if err != nil </span><span class="cov8" title="1">{
+                c = http.StatusInternalServerError
+                zap.L().Debug(
+                        hdl.ErrInternal.Error(),
+                        zap.String("op", op), zap.Error(err),
+                )
+                utils.ErrResponse(w, c, hdl.ErrInternal)
+                return
+        }</span>
+        <span class="cov8" title="1">utils.StatusResponse(w, c)</span>
+}
+</pre>
+		
+		<pre class="file" id="file5" style="display: none">package db
+
+import (
+        "context"
+        "database/sql"
+        "errors"
+        "fmt"
+        conf "github.com/JMURv/avito/internal/config"
+        "github.com/JMURv/avito/internal/dto"
+        "github.com/JMURv/avito/internal/model"
+        "github.com/JMURv/avito/internal/repo"
+        "github.com/golang-migrate/migrate/v4"
+        "github.com/golang-migrate/migrate/v4/database/postgres"
+        _ "github.com/golang-migrate/migrate/v4/source/file"
+        "github.com/google/uuid"
+        _ "github.com/lib/pq"
+        ot "github.com/opentracing/opentracing-go"
+        "go.uber.org/zap"
+        "path/filepath"
+        "strings"
+)
+
+type Repository struct {
+        conn *sql.DB
+}
+
+func New(conf *conf.DBConfig) *Repository <span class="cov0" title="0">{
+        conn, err := sql.Open(
+                "postgres", fmt.Sprintf(
+                        "postgres://%s:%s@%s:%d/%s?sslmode=disable",
+                        conf.User,
+                        conf.Password,
+                        conf.Host,
+                        conf.Port,
+                        conf.Database,
+                ),
+        )
+        if err != nil </span><span class="cov0" title="0">{
+                zap.L().Fatal("Failed to connect to the database", zap.Error(err))
+        }</span>
+
+        <span class="cov0" title="0">if err = conn.Ping(); err != nil </span><span class="cov0" title="0">{
+                zap.L().Fatal("Failed to ping the database", zap.Error(err))
+        }</span>
+
+        <span class="cov0" title="0">if err = applyMigrations(conn, conf); err != nil </span><span class="cov0" title="0">{
+                zap.L().Fatal("Failed to apply migrations", zap.Error(err))
+        }</span>
+
+        <span class="cov0" title="0">return &amp;Repository{conn: conn}</span>
+}
+
+func (r *Repository) Close() error <span class="cov0" title="0">{
+        return r.conn.Close()
+}</span>
+
+func applyMigrations(db *sql.DB, conf *conf.DBConfig) error <span class="cov0" title="0">{
+        driver, err := postgres.WithInstance(db, &amp;postgres.Config{})
+        if err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+
+        <span class="cov0" title="0">rootDir, err := findRootDir()
+        if err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+
+        <span class="cov0" title="0">path := filepath.ToSlash(
+                filepath.Join(rootDir, "internal", "repo", "db", "migration"),
+        )
+
+        m, err := migrate.NewWithDatabaseInstance("file://"+path, conf.Database, driver)
+        if err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+
+        <span class="cov0" title="0">if err = m.Up(); err != nil &amp;&amp; errors.Is(err, migrate.ErrNoChange) </span><span class="cov0" title="0">{
+                zap.L().Info("No migrations to apply")
+                return nil
+        }</span> else<span class="cov0" title="0"> if err != nil &amp;&amp; !errors.Is(err, migrate.ErrNoChange) </span><span class="cov0" title="0">{
+                return err
+        }</span>
+
+        <span class="cov0" title="0">zap.L().Info("Applied migrations")
+        return nil</span>
+}
+
+func (r *Repository) GetUserByUsername(ctx context.Context, name string) (*model.User, error) <span class="cov8" title="1">{
+        const op = "store.GetUserByUsername.repo"
+        span, ctx := ot.StartSpanFromContext(ctx, op)
+        defer span.Finish()
+
+        res := &amp;model.User{}
+        err := r.conn.QueryRowContext(ctx, getUser, name).Scan(&amp;res.ID, &amp;res.Username, &amp;res.Password, &amp;res.Balance)
+        if err != nil &amp;&amp; errors.Is(err, sql.ErrNoRows) </span><span class="cov8" title="1">{
+                return nil, repo.ErrNotFound
+        }</span> else<span class="cov8" title="1"> if err != nil </span><span class="cov8" title="1">{
+                return nil, err
+        }</span>
+
+        <span class="cov8" title="1">return res, nil</span>
+}
+
+func (r *Repository) CreateUser(ctx context.Context, username, pswd string) (uuid.UUID, error) <span class="cov8" title="1">{
+        const op = "store.CreateUser.repo"
+        span, ctx := ot.StartSpanFromContext(ctx, op)
+        defer span.Finish()
+
+        var id uuid.UUID
+        err := r.conn.QueryRowContext(ctx, createUser, username, pswd, conf.DefaultBalance).Scan(&amp;id)
+        if err != nil </span><span class="cov8" title="1">{
+                if strings.Contains(err.Error(), "unique constraint") </span><span class="cov8" title="1">{
+                        return uuid.Nil, repo.ErrAlreadyExists
+                }</span>
+                <span class="cov8" title="1">return uuid.Nil, err</span>
+        }
+
+        <span class="cov8" title="1">return id, nil</span>
+}
+
+func (r *Repository) GetInfo(ctx context.Context, uid uuid.UUID, page, size int) (*dto.InfoResponse, error) <span class="cov8" title="1">{
+        const op = "store.GetInfo.repo"
+        span, ctx := ot.StartSpanFromContext(ctx, op)
+        defer span.Finish()
+
+        res := &amp;dto.InfoResponse{}
+        err := r.conn.QueryRowContext(ctx, getUserBalance, uid).Scan(&amp;res.Coins)
+        if err != nil &amp;&amp; errors.Is(err, sql.ErrNoRows) </span><span class="cov8" title="1">{
+                return nil, repo.ErrNotFound
+        }</span> else<span class="cov8" title="1"> if err != nil </span><span class="cov8" title="1">{
+                return nil, err
+        }</span>
+
+        <span class="cov8" title="1">rows, err := r.conn.QueryContext(ctx, getUserInventory, uid, size, (page-1)*size)
+        if err != nil </span><span class="cov8" title="1">{
+                return nil, err
+        }</span>
+        <span class="cov8" title="1">defer func(rows *sql.Rows) </span><span class="cov8" title="1">{
+                if err := rows.Close(); err != nil </span><span class="cov0" title="0">{
+                        zap.L().Error("Error while closing rows", zap.Error(err))
+                }</span>
+        }(rows)
+
+        <span class="cov8" title="1">invItms := make([]dto.Inventory, 0, size)
+        for rows.Next() </span><span class="cov8" title="1">{
+                i := dto.Inventory{}
+                if err = rows.Scan(&amp;i.Quantity, &amp;i.Type); err != nil </span><span class="cov0" title="0">{
+                        return nil, err
+                }</span>
+                <span class="cov8" title="1">invItms = append(invItms, i)</span>
+        }
+
+        <span class="cov8" title="1">rows, err = r.conn.QueryContext(ctx, getUserTransactions, uid, size, (page-1)*size)
+        if err != nil </span><span class="cov8" title="1">{
+                return nil, err
+        }</span>
+        <span class="cov8" title="1">defer func(rows *sql.Rows) </span><span class="cov8" title="1">{
+                if err := rows.Close(); err != nil </span><span class="cov0" title="0">{
+                        zap.L().Error("Error while closing rows", zap.Error(err))
+                }</span>
+        }(rows)
+
+        <span class="cov8" title="1">recv := make([]dto.ReceivedCoins, 0, size)
+        sent := make([]dto.SentCoins, 0, size)
+        for rows.Next() </span><span class="cov8" title="1">{
+                var amount int
+                var from, to uuid.UUID
+                var fromName, toName string
+
+                if err = rows.Scan(&amp;from, &amp;fromName, &amp;to, &amp;toName, &amp;amount); err != nil </span><span class="cov0" title="0">{
+                        return nil, err
+                }</span>
+
+                <span class="cov8" title="1">if uid == to </span><span class="cov8" title="1">{
+                        recv = append(
+                                recv, dto.ReceivedCoins{
+                                        FromUser: fromName,
+                                        Amount:   amount,
+                                },
+                        )
+                }</span> else<span class="cov8" title="1"> {
+                        sent = append(
+                                sent, dto.SentCoins{
+                                        ToUser: toName,
+                                        Amount: amount,
+                                },
+                        )
+                }</span>
+        }
+
+        <span class="cov8" title="1">res.Inventory = invItms
+        res.CoinHistory.Sent = sent
+        res.CoinHistory.Received = recv
+        return res, nil</span>
+}
+
+func (r *Repository) SendCoin(ctx context.Context, uid uuid.UUID, req *dto.SendCoinRequest) error <span class="cov8" title="1">{
+        const op = "store.SendCoin.repo"
+        span, ctx := ot.StartSpanFromContext(ctx, op)
+        defer span.Finish()
+
+        tx, err := r.conn.BeginTx(
+                ctx, &amp;sql.TxOptions{
+                        Isolation: sql.LevelSerializable,
+                },
+        )
+        if err != nil </span><span class="cov8" title="1">{
+                return err
+        }</span>
+        <span class="cov8" title="1">defer func() </span><span class="cov8" title="1">{
+                if rbErr := tx.Rollback(); rbErr != nil &amp;&amp; !errors.Is(rbErr, sql.ErrTxDone) </span><span class="cov8" title="1">{
+                        zap.L().Error(
+                                "Error while transaction rollback",
+                                zap.Error(err), zap.Error(rbErr),
+                                zap.String("uid", uid.String()),
+                                zap.Any("req", req),
+                        )
+                }</span>
+        }()
+
+        <span class="cov8" title="1">res, err := tx.ExecContext(ctx, sendCoinFrom, req.Amount, uid)
+        if err != nil </span><span class="cov8" title="1">{
+                return err
+        }</span>
+
+        <span class="cov8" title="1">aff, err := res.RowsAffected()
+        if err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+
+        <span class="cov8" title="1">if aff == 0 </span><span class="cov8" title="1">{
+                return repo.ErrNotFound
+        }</span>
+
+        <span class="cov8" title="1">res, err = tx.ExecContext(ctx, sendCoinTo, req.Amount, req.ToUser)
+        if err != nil </span><span class="cov8" title="1">{
+                return err
+        }</span>
+
+        <span class="cov8" title="1">aff, err = res.RowsAffected()
+        if err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+
+        <span class="cov8" title="1">if aff == 0 </span><span class="cov8" title="1">{
+                return repo.ErrNotFound
+        }</span>
+
+        <span class="cov8" title="1">res, err = tx.ExecContext(ctx, createTransaction, uid, req.ToUser, req.Amount)
+        if err != nil </span><span class="cov8" title="1">{
+                return err
+        }</span>
+
+        <span class="cov8" title="1">return tx.Commit()</span>
+}
+
+func (r *Repository) BuyItem(ctx context.Context, uid uuid.UUID, item string) error <span class="cov8" title="1">{
+        const op = "store.BuyItem.repo"
+        span, ctx := ot.StartSpanFromContext(ctx, op)
+        defer span.Finish()
+
+        tx, err := r.conn.BeginTx(
+                ctx, &amp;sql.TxOptions{
+                        Isolation: sql.LevelSerializable,
+                },
+        )
+        if err != nil </span><span class="cov8" title="1">{
+                return err
+        }</span>
+        <span class="cov8" title="1">defer func() </span><span class="cov8" title="1">{
+                if err := tx.Rollback(); err != nil &amp;&amp; !errors.Is(err, sql.ErrTxDone) </span><span class="cov8" title="1">{
+                        zap.L().Error(
+                                "Error while transaction rollback",
+                                zap.Error(err),
+                                zap.String("uid", uid.String()),
+                                zap.Any("item", item),
+                        )
+                }</span>
+        }()
+
+        <span class="cov8" title="1">itemObj := model.Item{}
+        err = tx.QueryRowContext(ctx, getItem, item).Scan(
+                &amp;itemObj.ID, &amp;itemObj.Name, &amp;itemObj.Price,
+        )
+        if err != nil &amp;&amp; errors.Is(err, sql.ErrNoRows) </span><span class="cov8" title="1">{
+                return repo.ErrNotFound
+        }</span> else<span class="cov8" title="1"> if err != nil </span><span class="cov8" title="1">{
+                return err
+        }</span>
+
+        <span class="cov8" title="1">res, err := tx.ExecContext(ctx, sendCoinFrom, itemObj.Price, uid)
+        if err != nil </span><span class="cov8" title="1">{
+                return err
+        }</span>
+
+        <span class="cov8" title="1">aff, err := res.RowsAffected()
+        if err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+
+        <span class="cov8" title="1">if aff == 0 </span><span class="cov8" title="1">{
+                return repo.ErrNotFound
+        }</span>
+
+        <span class="cov8" title="1">res, err = tx.ExecContext(ctx, upsertInventory, uid, itemObj.ID)
+        if err != nil </span><span class="cov8" title="1">{
+                return err
+        }</span>
+
+        <span class="cov8" title="1">return tx.Commit()</span>
+}
+</pre>
+		
+		<pre class="file" id="file6" style="display: none">package db
+
+import (
+        "fmt"
+        "os"
+        "path/filepath"
+)
+
+func findRootDir() (string, error) <span class="cov0" title="0">{
+        dir, err := os.Getwd()
+        if err != nil </span><span class="cov0" title="0">{
+                return "", err
+        }</span>
+
+        <span class="cov0" title="0">for </span><span class="cov0" title="0">{
+                if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil </span><span class="cov0" title="0">{
+                        return dir, nil
+                }</span>
+                <span class="cov0" title="0">if dir == "/" </span><span class="cov0" title="0">{
+                        break</span>
+                }
+                <span class="cov0" title="0">dir = filepath.Dir(dir)</span>
+        }
+        <span class="cov0" title="0">return "", fmt.Errorf("go.mod not found")</span>
+}
+</pre>
+		
+		</div>
+	</body>
+	<script>
+	(function() {
+		var files = document.getElementById('files');
+		var visible;
+		files.addEventListener('change', onChange, false);
+		function select(part) {
+			if (visible)
+				visible.style.display = 'none';
+			visible = document.getElementById(part);
+			if (!visible)
+				return;
+			files.value = part;
+			visible.style.display = 'block';
+			location.hash = part;
+		}
+		function onChange() {
+			select(files.value);
+			window.scrollTo(0, 0);
+		}
+		if (location.hash != "") {
+			select(location.hash.substr(1));
+		}
+		if (!visible) {
+			select("file0");
+		}
+	})();
+	</script>
+</html>
